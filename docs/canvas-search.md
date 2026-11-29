@@ -27,6 +27,8 @@ Use Up/Down to cycle results and Enter to activate one, or click it:
   A frame window opens at its pinned edge instead.
 - A drawing becomes selected at its actual location. Pin to top keeps it at
   its screen position; a canvas drawing scrolls into view.
+- An **Add …** widget result creates an independent copy at the original
+  search location. Existing copies stay where they are.
 - A system control opens where it lives. Canvas controls scroll into view;
   hidden controls return to the canvas before opening.
 - A tool selects its mode or runs its action. Finding Arrange, for example,
@@ -47,6 +49,20 @@ The search field and handwriting pad share an ordinary translucent panel.
 Their controls use white hover highlights in light mode, with accent treatment
 for the active handwriting button. This keeps search distinct from the lighter
 raised canvas toolbar that can open it.
+
+## Add widgets from the context menu
+
+Right-click empty canvas and choose **Add Widget…**. This opens the same search
+with only widget add actions. Type a kind's name, then click its **Add …** result
+or select it with Up/Down and Enter. Every activation creates a new instance,
+even if that kind already exists on the frame or elsewhere on the canvas.
+
+The filter is session state, and the query starts empty. Clearing the query
+keeps the filter; opening ordinary search starts with all result kinds again.
+Closing the picker or adding a copy restores the previous tool. Opening the
+picker from Change layout instead returns to desktop selection. This route
+remains available with no placed widgets, including through Menu or Shift+F10
+on the canvas. See [Widgets](widgets.md) for identity and removal rules.
 
 ## A temporary arrangement
 

@@ -24,6 +24,7 @@ interface DesktopUIProps {
   setPinnedDrawingHost: Ref<HTMLDivElement>
   events: Pick<
     ComponentProps<'main'>,
+    | 'onContextMenu'
     | 'onPointerDownCapture'
     | 'onFocusCapture'
     | 'onPointerMove'

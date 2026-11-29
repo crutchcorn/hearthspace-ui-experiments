@@ -1,3 +1,12 @@
+import type { WidgetKind } from '../types/widgets'
+import {
+  addWidgetInstance,
+  getWidgetAddKind,
+  getWidgetDefinition,
+  getWidgetInstances,
+  getWidgetKind,
+  widgetAddId,
+} from '../utils/widget-instances'
 import {
   useCallback,
   useEffect,
@@ -22,6 +31,7 @@ import {
   getPinnedWindowOffset,
   getTargetGroup,
   getWidgetExpanded,
+  removeWidgetInstance,
   targetKey,
   type FrameEdge,
   type LayoutTarget,
@@ -52,7 +62,11 @@ import {
   loadWindowSelectionShape,
   saveWindowSelectionShape,
 } from '../services/desktop-preferences'
-import { type DesktopWindow, type DesktopItem } from '../types/desktop'
+import {
+  type Bounds,
+  type DesktopWindow,
+  type DesktopItem,
+} from '../types/desktop'
 import useBackground from './use-background'
 import useAI from './use-ai'
 import useShellPeek from './use-shell-peek'
@@ -74,13 +88,16 @@ import { useDesktopPreferences } from './use-desktop-preferences'
 import { useDockFavorites } from './use-dock-favorites'
 import { useFramePreviewBounds } from './use-frame-preview-bounds'
 
-type ShellPanel =
+type ShellPanelContent =
   | { kind: 'notifications' }
   | { kind: 'system'; panel: Exclude<SystemPanel, null> }
   | { kind: 'overview' }
   | { kind: 'launcher'; mode: 'apps' | 'gestures' }
   | { kind: 'dock'; appId: string }
   | null
+
+type ShellPanel = Exclude<ShellPanelContent, null> & { anchorId?: string }
+type CanvasContextMenu = { x: number; y: number; widgetId?: string }
 
 export function useDesktop() {
   const inputModality = useInputModality()
@@ -126,7 +143,7 @@ export function useDesktop() {
     y: number
   } | null>(null)
   const [spaceHeld, setSpaceHeld] = useState(false)
-  const [shellPanel, setShellPanel] = useState<ShellPanel>(null)
+  const [shellPanel, setShellPanel] = useState<ShellPanel | null>(null)
   const [locked, setLocked] = useState(false)
   const showMap = shellPanel?.kind === 'overview'
   const notificationsOpen = shellPanel?.kind === 'notifications'
@@ -134,6 +151,10 @@ export function useDesktop() {
   const launcher = shellPanel?.kind === 'launcher' ? shellPanel.mode : null
   const dockAppId = shellPanel?.kind === 'dock' ? shellPanel.appId : null
   const status = useSystemStatus()
+  const widgetInstances = getWidgetInstances(layout)
+  const [contextMenu, setContextMenu] = useState<CanvasContextMenu | null>(null)
+  const [toolMenuAnchor, setToolMenuAnchor] = useState('tools')
+  const launcherAnchor = useRef<HTMLButtonElement | null>(null)
   const clockOptions = getLayoutItemOptions(layout, 'widget:clock')
   const notificationState = useNotifications()
   const [widgetReveal, setWidgetReveal] = useState<{
@@ -170,6 +191,7 @@ export function useDesktop() {
   )
   const [switcherOrigin, setSwitcherOrigin] = useState({ x: view.x, y: view.y })
   const [canvasSearch, setCanvasSearch] = useState<{
+    widgetsOnly: boolean
     sessionId: string
     x: number
     y: number
@@ -185,7 +207,23 @@ export function useDesktop() {
         canvasSearch.anchor,
         canvasSearch.query,
         canvasSearch.handwriting,
-        { widgets: FRAME_WIDGETS, tools: CANVAS_TOOL_CATALOG },
+        {
+          widgets: [
+            ...(canvasSearch.widgetsOnly
+              ? []
+              : widgetInstances.map((instance) => ({
+                  ...getWidgetDefinition(layout, instance.id)!,
+                  id: instance.id,
+                }))),
+            ...FRAME_WIDGETS.map((widget) => ({
+              ...widget,
+              id: widgetAddId(widget.id),
+              title: `Add ${widget.title}`,
+            })),
+          ],
+          tools: CANVAS_TOOL_CATALOG,
+          widgetsOnly: canvasSearch.widgetsOnly,
+        },
       )
     : null
   const searchResult = searchLayout?.results[canvasSearch?.selected ?? 0]
@@ -265,8 +303,11 @@ export function useDesktop() {
   const activeLayoutDragHost = objectLayout.draggingTarget
     ? layoutDragHost
     : null
+  const pendingWidgetViews = useRef(new Map<string, Bounds>())
   const measureControl = useCallback(
     (id: string, size: { width: number; height: number }) => {
+      const initialView = pendingWidgetViews.current.get(id)
+      pendingWidgetViews.current.delete(id)
       setLayout((current) => {
         const key = targetKey({ kind: 'widget', id })
         const placement = current.placements[key]
@@ -277,11 +318,31 @@ export function useDesktop() {
           (placement.width === size.width && placement.height === size.height)
         )
           return current
+        let position = {}
+        if (initialView) {
+          // Fit only newly created copies. Later measurements must preserve
+          // deliberate offscreen positions and saved layouts.
+          const clearance = getWindowClearance(initialView.width)
+          const left = initialView.x + clearance.side
+          const top = initialView.y + clearance.top
+          const right = Math.max(
+            left,
+            initialView.x + initialView.width - size.width - clearance.side,
+          )
+          const bottom = Math.max(
+            top,
+            initialView.y + initialView.height - size.height - clearance.bottom,
+          )
+          position = {
+            x: clamp(placement.x ?? initialView.x, left, right),
+            y: clamp(placement.y ?? initialView.y, top, bottom),
+          }
+        }
         return {
           ...current,
           placements: {
             ...current.placements,
-            [key]: { ...placement, ...size },
+            [key]: { ...placement, ...size, ...position },
           },
         }
       })
@@ -329,7 +390,8 @@ export function useDesktop() {
     setWidgetReveal(null)
     setCanvasSearch(null)
     setShellPanel(null)
-  }, [setCanvasSearch])
+    setContextMenu(null)
+  }, [setCanvasSearch, setWidgetReveal, setShellPanel, setContextMenu])
 
   const {
     dragging,
@@ -390,29 +452,69 @@ export function useDesktop() {
   })
 
   const openShellPanel = useCallback(
-    (panel: ShellPanel) => {
+    (panel: ShellPanel | null) => {
+      setContextMenu(null)
       setWidgetReveal(null)
       setCanvasSearch(null)
       setSpaceHeld(false)
-      setShellPanel(panel)
+      if (!panel) {
+        setShellPanel(null)
+        return
+      }
+      let kind: WidgetKind = 'apps'
+      if (panel.kind === 'system') kind = panel.panel
+      else if (panel.kind === 'notifications') kind = 'notifications'
+      else if (panel.kind === 'overview') kind = 'tools'
+      const anchorId =
+        panel.anchorId ??
+        getWidgetInstances(layout).find((widget) => widget.kind === kind)?.id
+      setShellPanel({ ...panel, anchorId })
     },
-    [setCanvasSearch],
+    [
+      setCanvasSearch,
+      setContextMenu,
+      setWidgetReveal,
+      setSpaceHeld,
+      setShellPanel,
+      layout,
+    ],
   )
+
+  useLayoutEffect(() => {
+    if (
+      (shellPanel?.kind === 'launcher' || shellPanel?.kind === 'dock') &&
+      shellPanel.anchorId
+    ) {
+      launcherAnchor.current = document.querySelector<HTMLButtonElement>(
+        `[data-layout-widget="${CSS.escape(shellPanel.anchorId)}"] [data-favorite-drop-target]`,
+      )
+    }
+  }, [shellPanel])
 
   const toggleShellPanel = useCallback(
     (kind: 'overview' | 'notifications') => {
       setWidgetReveal(null)
       setCanvasSearch(null)
       setSpaceHeld(false)
-      setShellPanel((current) => (current?.kind === kind ? null : { kind }))
+      const widgetKind = kind === 'overview' ? 'tools' : 'notifications'
+      const anchorId = getWidgetInstances(layout).find(
+        (widget) => widget.kind === widgetKind,
+      )?.id
+      setShellPanel((current) =>
+        current?.kind === kind ? null : { kind, anchorId },
+      )
     },
-    [setCanvasSearch],
+    [setCanvasSearch, setWidgetReveal, setSpaceHeld, setShellPanel, layout],
   )
 
   // An outside-click listener may finish after another panel has opened.
   const dismissShellPanel = useCallback(
-    (kind: NonNullable<ShellPanel>['kind']) => {
-      setShellPanel((current) => (current?.kind === kind ? null : current))
+    (kind: NonNullable<ShellPanel>['kind'], anchorId?: string) => {
+      setShellPanel((current) =>
+        current?.kind === kind && (!anchorId || current.anchorId === anchorId)
+          ? null
+          : current,
+      )
     },
     [],
   )
@@ -442,7 +544,7 @@ export function useDesktop() {
   }, [focusView, setWorkspace])
 
   const openCanvasSearch = useCallback(
-    (anchor: { x: number; y: number }) => {
+    (anchor: { x: number; y: number }, widgetsOnly = false) => {
       const canvas = viewport.current
       if (!canvas || document.querySelector(':modal')) return
       cancelPeekMotion()
@@ -453,13 +555,15 @@ export function useDesktop() {
       setSelectedItemIds([])
       setSelectedControlIds([])
       setSelectedDrawingId(null)
-      setTool('search')
+      if (!widgetsOnly) setTool('search')
+      else if (tool === 'layout') setTool('cursor')
       setRevealRequest(null)
       finishPointerSession(true)
       const origin = { x: canvas.scrollLeft, y: canvas.scrollTop }
       canvas.scrollTo({ left: origin.x, top: origin.y, behavior: 'instant' })
       setCanvasSearch({
         ...origin,
+        widgetsOnly,
         sessionId: crypto.randomUUID(),
         anchor,
         query: '',
@@ -474,6 +578,7 @@ export function useDesktop() {
       leaveFocusView,
       setSelectedIds,
       setSelectedItemIds,
+      tool,
     ],
   )
 
@@ -542,19 +647,16 @@ export function useDesktop() {
 
   const finishWidgetReveal = useEffectEvent((id: string) => {
     setWidgetReveal(null)
-    if (id === 'notifications') openShellPanel({ kind: 'notifications' })
-    else if (id === 'apps') {
-      openShellPanel({ kind: 'launcher', mode: 'apps' })
-    } else if (id === 'tools') setToolMenuRequest((current) => current + 1)
-    else if (
-      id === 'wifi' ||
-      id === 'bluetooth' ||
-      id === 'volume' ||
-      id === 'battery' ||
-      id === 'power' ||
-      id === 'clock'
-    )
-      openShellPanel({ kind: 'system', panel: id })
+    const kind = getWidgetKind(layout, id)
+    if (kind === 'notifications')
+      openShellPanel({ kind: 'notifications', anchorId: id })
+    else if (kind === 'apps')
+      openShellPanel({ kind: 'launcher', mode: 'apps', anchorId: id })
+    else if (kind === 'tools') {
+      setToolMenuAnchor(id)
+      setToolMenuRequest((current) => current + 1)
+    } else if (kind)
+      openShellPanel({ kind: 'system', panel: kind, anchorId: id })
   })
 
   useLayoutEffect(() => {
@@ -728,6 +830,27 @@ export function useDesktop() {
       })
       return
     }
+    if (
+      event.key === 'ContextMenu' ||
+      (event.shiftKey && event.key === 'F10')
+    ) {
+      const target = event.target as Element
+      if (
+        target.closest(
+          '[data-window-id], input, textarea, select, [data-desktop-item-id]',
+        )
+      )
+        return
+      event.preventDefault()
+      closePopovers()
+      setContextMenu({
+        x: view.width / 2,
+        y: view.height / 3,
+        widgetId: target.closest<HTMLElement>('[data-layout-widget]')?.dataset
+          .layoutWidget,
+      })
+      return
+    }
     if (event.key === 'Escape') {
       if (tool === 'layout') setTool('cursor')
       if (canvasSearch) {
@@ -741,7 +864,7 @@ export function useDesktop() {
       setSelectedControlIds([])
       setSelectedDrawingId(null)
       finishPointerSession(true)
-      if (launcher) launcherTrigger.current?.focus({ preventScroll: true })
+      if (launcher) launcherAnchor.current?.focus({ preventScroll: true })
     }
     if (
       event.target instanceof HTMLElement &&
@@ -1131,7 +1254,7 @@ export function useDesktop() {
 
   function closeLauncher() {
     dismissShellPanel('launcher')
-    launcherTrigger.current?.focus({ preventScroll: true })
+    launcherAnchor.current?.focus({ preventScroll: true })
   }
 
   function launchApp(app: LauncherApp) {
@@ -1191,11 +1314,37 @@ export function useDesktop() {
 
   function activateSearchResult(result: CanvasSearchResult | undefined) {
     if (!result) return
+    const addKind =
+      result.kind === 'widget' ? getWidgetAddKind(result.id) : undefined
+    if (addKind && canvasSearch) {
+      const instance = { id: `widget-${crypto.randomUUID()}`, kind: addKind }
+      const position = {
+        x: clamp(
+          canvasSearch.x + canvasSearch.anchor.x,
+          0,
+          workspace.width - 320,
+        ),
+        y: clamp(
+          canvasSearch.y + canvasSearch.anchor.y,
+          0,
+          workspace.height - 54,
+        ),
+      }
+      pendingWidgetViews.current.set(instance.id, {
+        ...view,
+        x: canvasSearch.x,
+        y: canvasSearch.y,
+      })
+      setLayout((current) => addWidgetInstance(current, instance, position))
+      setCanvasSearch(null)
+      viewport.current?.focus({ preventScroll: true })
+      return
+    }
     setCanvasSearch(null)
     if (result.kind === 'window') revealWindow(result.id, { center: true })
     else if (result.kind === 'widget') {
       const id = result.id
-      if (!FRAME_WIDGETS.some((widget) => widget.id === id)) return
+      if (!getWidgetKind(layout, id)) return
       closePopovers()
       setTool('cursor')
       const target = { kind: 'widget' as const, id }
@@ -1271,6 +1420,35 @@ export function useDesktop() {
   }
 
   const surfaceEvents = {
+    onContextMenu(event: MouseEvent<HTMLElement>) {
+      if (
+        locked ||
+        focusView ||
+        previewLayout ||
+        previewExiting ||
+        isGestureActive() ||
+        objectLayout.draggingTarget
+      )
+        return
+      const element = event.target as Element
+      const widget = element.closest<HTMLElement>('[data-layout-widget]')
+      if (
+        !widget &&
+        (!element.closest('[data-canvas-world], [data-canvas-viewport]') ||
+          element.closest(
+            '[data-window-id], [data-desktop-item-id], [data-drawing-id]',
+          ))
+      )
+        return
+      event.preventDefault()
+      closePopovers()
+      finishPointerSession(true)
+      setContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        widgetId: widget?.dataset.layoutWidget,
+      })
+    },
     onPointerDownCapture(event: ReactPointerEvent<HTMLElement>) {
       if (locked) return
       clearSuppressedControlClick()
@@ -1361,9 +1539,11 @@ export function useDesktop() {
         return
       }
       const { scrollLeft: x, scrollTop: y } = event.currentTarget
+      if (x !== view.x || y !== view.y) setContextMenu(null)
       setView((current) => ({ ...current, x, y }))
     },
     onPointerDownCapture(event: ReactPointerEvent<HTMLDivElement>) {
+      if (event.button === 2) return
       if (
         focusView ||
         previewLayout ||
@@ -1380,6 +1560,7 @@ export function useDesktop() {
         startSelection(event, 'windows')
     },
     onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+      if (event.button !== 0) return
       if (
         !(event.target as HTMLElement).closest(
           '[data-window-id], [data-desktop-item-id], [data-drawing-id], [data-canvas-control-id]',
@@ -1661,10 +1842,16 @@ export function useDesktop() {
           position,
           onClick: () => activateSearchResult(result),
           preview: {
-            widgetId: result.kind === 'widget' ? result.id : undefined,
+            widgetId:
+              result.kind === 'widget'
+                ? (getWidgetAddKind(result.id) ??
+                  getWidgetKind(layout, result.id))
+                : undefined,
+            adding: result.kind === 'widget' && !!getWidgetAddKind(result.id),
             toolId: result.kind === 'tool' ? result.id : undefined,
             status,
-            clockDateFormat: clockOptions.dateFormat,
+            clockDateFormat: getLayoutItemOptions(layout, `widget:${result.id}`)
+              .dateFormat,
             notifications: notificationState,
             tool,
             selectionShape,
@@ -1820,11 +2007,23 @@ export function useDesktop() {
               onRemove: objectLayout.remove,
               onDone: () => activateCanvasTool('cursor'),
             },
+            clockTargetKey:
+              objectLayout.selected?.kind === 'widget' &&
+              getWidgetKind(layout, objectLayout.selected.id) === 'clock'
+                ? targetKey(objectLayout.selected)
+                : null,
             clock: {
-              dateFormat: clockOptions.dateFormat,
+              dateFormat: getLayoutItemOptions(
+                layout,
+                `widget:${objectLayout.selected?.id ?? 'clock'}`,
+              ).dateFormat,
               onDateFormatChange(dateFormat: ClockDateFormat) {
                 setLayout((current) =>
-                  setLayoutItemOptions(current, 'widget:clock', { dateFormat }),
+                  setLayoutItemOptions(
+                    current,
+                    `widget:${objectLayout.selected?.id ?? 'clock'}`,
+                    { dateFormat },
+                  ),
                 )
               },
               now: status.now,
@@ -1953,14 +2152,84 @@ export function useDesktop() {
       },
     },
     systemWidgets,
+    widgetInstances,
+    panelAnchorId: shellPanel?.anchorId,
+    toolMenuAnchor,
+    getWidgetOptions(id: string) {
+      return getLayoutItemOptions(layout, `widget:${id}`)
+    },
+    getWidgetExpanded(id: string) {
+      return getWidgetExpanded(layout, id)
+    },
+    onWidgetToolMenu(id: string) {
+      closePopovers()
+      setToolMenuAnchor(id)
+    },
+    onWidgetPanel(id: string, panel: ShellPanelContent) {
+      if (panel) openShellPanel({ ...panel, anchorId: id })
+      else
+        setShellPanel((current) => (current?.anchorId === id ? null : current))
+    },
+    contextMenu: contextMenu
+      ? {
+          position: contextMenu,
+          widgetTitle: contextMenu.widgetId
+            ? getWidgetDefinition(layout, contextMenu.widgetId)?.title
+            : undefined,
+          onClose() {
+            setContextMenu(null)
+            const trigger = contextMenu.widgetId
+              ? document.querySelector<HTMLElement>(
+                  `[data-layout-widget="${CSS.escape(contextMenu.widgetId)}"] button`,
+                )
+              : viewport.current
+            trigger?.focus({ preventScroll: true })
+          },
+          onAdd() {
+            openCanvasSearch({ x: contextMenu.x, y: contextMenu.y }, true)
+          },
+          onLayout() {
+            const id = contextMenu.widgetId
+            changeLayout()
+            if (id) objectLayout.setSelected({ kind: 'widget', id })
+          },
+          onRemove() {
+            const id = contextMenu.widgetId
+            if (!id) return
+            if (
+              getWidgetKind(layout, id) === 'tools' &&
+              !layout.allowHideTools &&
+              objectLayout.placement({ kind: 'widget', id }).surface === 'frame'
+            ) {
+              setContextMenu(null)
+              objectLayout.setWarning(true)
+              return
+            }
+            setShellPanel(null)
+            setWidgetReveal(null)
+            objectLayout.setSelected(null)
+            setSelectedControlIds((current) =>
+              current.filter((selected) => selected !== id),
+            )
+            setLayout((current) => removeWidgetInstance(current, id))
+            setContextMenu(null)
+            viewport.current?.focus({ preventScroll: true })
+          },
+        }
+      : null,
     launcher: launcher
       ? {
-          anchorRef: launcherTrigger,
+          anchorRef: launcherAnchor,
+          anchorId: shellPanel?.anchorId,
           onPlayGesture: playLauncherGesture,
           mode: launcher,
           onSaveGestureShortcut: saveGestureShortcut,
           onModeChange: (mode: NonNullable<typeof launcher>) =>
-            openShellPanel({ kind: 'launcher', mode }),
+            openShellPanel({
+              kind: 'launcher',
+              mode,
+              anchorId: shellPanel?.anchorId,
+            }),
           onCustomizeGestures: () => openGestureSettings(),
           onClose: closeLauncher,
           onLaunch: launchApp,

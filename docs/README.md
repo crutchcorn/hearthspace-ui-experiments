@@ -17,7 +17,7 @@ interaction and points to its implementation.
 
 ## Frame and shell
 
-- [Widgets](widgets.md): the agreed kind/instance terminology, independent-copy lifecycle, shared state, and the current fixed-control implementation limits.
+- [Widgets](widgets.md): adding independent canvas copies through the context menu, kind/instance terminology, removal, shared state, and persistence.
 - [Change layout](frame-layout.md): animated placement in both directions, visible corner hit targets, toolbar orientation, removal, and recovery.
 - [Frame groups](frame-groups.md): merging overlapping attachments, moving a group, and separating members.
 - [Pinned windows](pinned-windows.md): recessed layout previews, smooth pinning and detaching, hover peeks, focused opening, and close confirmation.

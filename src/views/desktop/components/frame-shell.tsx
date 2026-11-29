@@ -1,8 +1,11 @@
+import {
+  getWidgetDefinition,
+  getWidgetInstances,
+} from '../utils/widget-instances'
 import { Grip } from '../../../components/icons'
 import type { PointerEvent, ReactNode } from 'react'
 import type { Bounds } from '../types/desktop'
 import {
-  FRAME_WIDGETS,
   getFrameGroups,
   getPlacement,
   getTargetGroup,
@@ -69,7 +72,7 @@ export default function FrameShell({
   const isDefaultWidget = (id: string) => {
     const target = { kind: 'widget' as const, id }
     const placement = getPlacement(layout, target)
-    const original = FRAME_WIDGETS.find((widget) => widget.id === id)
+    const original = getWidgetDefinition(layout, id)
     return (
       !getTargetGroup(layout, target) &&
       placement.surface === 'frame' &&
@@ -212,12 +215,14 @@ export default function FrameShell({
           {renderWidget('apps', 'bottom')}
         </div>
       )}
-      {FRAME_WIDGETS.filter(
-        ({ id }) =>
-          !getTargetGroup(layout, { kind: 'widget', id }) &&
-          !(mergedTop && id === 'notifications') &&
-          !(mergedBottom && (id === 'tools' || id === 'apps')),
-      ).map(({ id }) => renderWidget(id))}
+      {getWidgetInstances(layout)
+        .filter(
+          ({ id }) =>
+            !getTargetGroup(layout, { kind: 'widget', id }) &&
+            !(mergedTop && id === 'notifications') &&
+            !(mergedBottom && (id === 'tools' || id === 'apps')),
+        )
+        .map(({ id }) => renderWidget(id))}
       {groups
         .filter((group) => !(mergedTop && group.id === 'system'))
         .map((group) => renderGroup(group))}

@@ -1,3 +1,4 @@
+import CanvasContextMenu from './components/canvas-context-menu'
 import DesktopUI from './desktop.ui'
 import AppLauncher from './components/app-launcher'
 import CanvasOverview from './components/canvas-overview'
@@ -52,23 +53,103 @@ export default function DesktopView() {
     canvasTools,
     dock,
     systemWidgets,
+    widgetInstances,
+    panelAnchorId,
+    toolMenuAnchor,
+    getWidgetOptions,
+    getWidgetExpanded,
+    onWidgetPanel,
+    onWidgetToolMenu,
+    contextMenu,
     launcher,
     overview,
     switcher,
     search,
     lockScreen,
   } = useDesktop()
-  const widgets = {
-    notifications: <NotificationInbox {...notifications} />,
-    tools: <CanvasTools {...canvasTools} />,
-    apps: <LauncherDock {...dock} />,
-    ...Object.fromEntries(
-      systemWidgets.map(({ id, ...statusProps }) => [
+  const widgetElements = widgetInstances.map(({ id, kind }) => {
+    const anchored = panelAnchorId === id
+    const expanded = getWidgetExpanded(id)
+    if (kind === 'notifications')
+      return [
         id,
-        <SystemBar key={id} id={id} {...statusProps} />,
-      ]),
-    ),
-  }
+        <NotificationInbox
+          key={id}
+          {...notifications}
+          expanded={expanded}
+          open={anchored && notifications.open}
+          previewVisible={
+            notifications.previewVisible &&
+            widgetInstances.find((widget) => widget.kind === 'notifications')
+              ?.id === id
+          }
+          onToggle={() =>
+            onWidgetPanel(
+              id,
+              anchored && notifications.open ? null : { kind: 'notifications' },
+            )
+          }
+          onClose={() => onWidgetPanel(id, null)}
+        />,
+      ]
+    if (kind === 'tools')
+      return [
+        id,
+        <CanvasTools
+          key={id}
+          {...canvasTools}
+          openRequest={toolMenuAnchor === id ? canvasTools.openRequest : 0}
+          menusAllowed={canvasTools.menusAllowed && toolMenuAnchor === id}
+          onOpenToolMenu={() => onWidgetToolMenu(id)}
+          mapOpen={anchored && canvasTools.mapOpen}
+          onToggleMap={() =>
+            onWidgetPanel(
+              id,
+              anchored && canvasTools.mapOpen ? null : { kind: 'overview' },
+            )
+          }
+        />,
+      ]
+    if (kind === 'apps')
+      return [
+        id,
+        <LauncherDock
+          key={id}
+          {...dock}
+          triggerRef={
+            widgetInstances.find((widget) => widget.kind === 'apps')?.id === id
+              ? dock.triggerRef
+              : null
+          }
+          open={anchored && dock.open}
+          selectedAppId={anchored ? dock.selectedAppId : null}
+          onToggle={() =>
+            onWidgetPanel(
+              id,
+              anchored && dock.open ? null : { kind: 'launcher', mode: 'apps' },
+            )
+          }
+          onSelectApp={(appId) =>
+            onWidgetPanel(id, appId ? { kind: 'dock', appId } : null)
+          }
+        />,
+      ]
+    const props = systemWidgets.find((widget) => widget.id === kind)!
+    return [
+      id,
+      <SystemBar
+        key={id}
+        {...props}
+        expanded={expanded}
+        clockDateFormat={getWidgetOptions(id).dateFormat}
+        openPanel={anchored ? props.openPanel : null}
+        onPanelChange={(panel) =>
+          onWidgetPanel(id, panel ? { kind: 'system', panel } : null)
+        }
+      />,
+    ]
+  })
+  const widgets = Object.fromEntries(widgetElements)
   const layoutControls = (
     <>
       {layoutEditor && (
@@ -78,7 +159,13 @@ export default function DesktopView() {
             <LayoutItemControls
               target={layoutEditor.editor.target}
               controls={{
-                'widget:clock': <ClockLayoutControls {...layoutEditor.clock} />,
+                ...(layoutEditor.clockTargetKey
+                  ? {
+                      [layoutEditor.clockTargetKey]: (
+                        <ClockLayoutControls {...layoutEditor.clock} />
+                      ),
+                    }
+                  : {}),
               }}
             />
           </LayoutEditor>
@@ -147,6 +234,7 @@ export default function DesktopView() {
           {...search.props}
         />
       )}
+      {contextMenu && <CanvasContextMenu {...contextMenu} />}
       {lockScreen && <LockScreen {...lockScreen} />}
     </DesktopUI>
   )

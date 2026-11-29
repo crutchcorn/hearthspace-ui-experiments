@@ -22,6 +22,7 @@ import { APP_CATALOG, type LauncherApp } from '../constants/launcher-apps'
 import styles from './app-launcher.module.css'
 
 interface AppLauncherProps {
+  anchorId?: string
   anchorRef?: RefObject<HTMLButtonElement | null>
   mode: 'apps' | 'gestures'
   onModeChange: (mode: 'apps' | 'gestures') => void
@@ -33,6 +34,7 @@ interface AppLauncherProps {
 }
 
 export default function AppLauncher({
+  anchorId,
   anchorRef,
   mode,
   onModeChange,
@@ -59,7 +61,11 @@ export default function AppLauncher({
   )
 
   useLayoutEffect(() => {
-    const anchor = anchorRef?.current
+    const anchor = anchorId
+      ? document.querySelector<HTMLButtonElement>(
+          `[data-layout-widget="${CSS.escape(anchorId)}"] [data-favorite-drop-target]`,
+        )
+      : anchorRef?.current
     const launcher = launcherRef.current
     if (!anchor || !launcher) return
 
@@ -114,7 +120,7 @@ export default function AppLauncher({
       launcher.style.removeProperty('max-height')
       launcher.style.removeProperty('--launcher-enter-y')
     }
-  }, [anchorRef])
+  }, [anchorRef, anchorId])
 
   useEffect(() => {
     if (mode !== 'apps' || !window.matchMedia('(pointer: fine)').matches) return

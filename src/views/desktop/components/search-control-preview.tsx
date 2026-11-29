@@ -27,6 +27,7 @@ import { APP_CATALOG } from '../constants/launcher-apps'
 import styles from './search-control-preview.module.css'
 
 interface SearchControlPreviewProps {
+  adding?: boolean
   widgetId?: string
   toolId?: string
   status: SystemStatus
@@ -38,6 +39,7 @@ interface SearchControlPreviewProps {
 }
 
 export default function SearchControlPreview({
+  adding = false,
   widgetId,
   toolId,
   status,
@@ -140,7 +142,7 @@ export default function SearchControlPreview({
     <span className={styles.preview}>
       <span className={styles.icon}>{icon}</span>
       <span className={styles.content}>
-        <span className={styles.title}>{title}</span>
+        <span className={styles.title}>{adding ? `Add ${title}` : title}</span>
         {detail && <span className={styles.detail}>{detail}</span>}
       </span>
     </span>

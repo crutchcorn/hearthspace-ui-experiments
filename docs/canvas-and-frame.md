@@ -16,8 +16,9 @@ behind the behavior.
 
 The agreed [widget model](widgets.md) defines the tools placed beside the work,
 including the distinction between a capability's kind and each placed instance.
-It also records where the playground's existing fixed controls, hide/restore
-behavior, and automatic app shortcuts still differ from that model.
+Each built-in kind can have multiple independently placed copies. The page
+also records the limits of the browser experiment, including its existing
+automatic app shortcuts.
 
 ## Two places, one collection of things
 
@@ -203,9 +204,10 @@ uses the return-home behavior.
 
 Removing a frame attachment means taking it off the frame. It doesn't close an
 open window, delete a file, or uninstall an app. Personal objects
-return to the canvas and remain searchable. Default controls, such as the
-system tray or running-app list, remain available in a searchable catalog even
-when they aren't placed anywhere.
+return to the canvas and remain searchable. Removing a widget retires that
+instance; its kind remains available through **Add Widget…** and ordinary
+search. Adding it again creates a fresh copy. Removing one clock leaves any
+other clocks alone.
 
 Closing a pinned window is a separate action. Its confirmation says **Close
 and remove from pinned?** because this closes the window as well as removing
@@ -229,8 +231,8 @@ shortcut returns to its canvas position as the favorite appears in the dock;
 the movement makes the additional route visible. Attaching the shortcut to
 the frame, by comparison, changes where that same object lives.
 
-Canvas tools need one extra safeguard because removing them can hide the way
-to change the layout again. They stay removable only after the user enables
+Frame-attached Canvas tools need one extra safeguard because removing them
+can hide the way to change the layout again. They stay removable only after the user enables
 **Make canvas tools hide-able** in Settings. The setting is off by default. An
 attempt to remove the tools while it is off explains the consequence and
 points to that setting; it doesn't remove them. The warning explains how
@@ -238,7 +240,8 @@ to recover the tools through search before the user opts in.
 
 Search remains reachable through **/** and **Ctrl/⌘ K**, independently of the
 tools' attachment. **Settings → System** also has **Change layout** and
-**Restore canvas tools** buttons. Turning the hide-able preference off restores hidden tools. These
+**Restore canvas tools** buttons. Turning the hide-able preference off adds
+tools back when none remain. Canvas copies can be removed directly. These
 routes let users recover the editor without resetting their layout.
 
 ## Search happens on the painting
@@ -259,15 +262,17 @@ Closing search restores the user's arrangement. Choosing a result performs
 its ordinary action: an app launches, a window receives focus, and Wi-Fi opens
 its controls. Status results show their current state, then lead back to the
 actual control. Frame attachments open where they are pinned. For a canvas
-control, the viewport moves to it before opening its panel. A hidden control
-returns on the canvas, where it can be used or arranged again.
+control, the viewport moves to it before opening its panel. **Add …** widget
+results instead create another copy at the original search location. The
+empty-canvas context menu opens a widgets-only picker. Legacy hidden controls
+can still return on the canvas through their old search result.
 
 Canvas tools also appear individually with their own icons. Choosing Pan
 selects panning; choosing Arrange places windows in a grid. The Canvas tools
 result reveals the toolbar and opens a flat picker beside it, and Apps reveals
 its control and opens the launcher. Only the explicit Change layout tool
 starts editing placement. Search respects existing placements, and restoring
-a hidden control doesn't pin it to the frame automatically.
+a legacy hidden control doesn't pin it to the frame automatically.
 
 This also makes space a useful form of organization. You can move an app,
 window, or widget far from the current view knowing it still belongs to the

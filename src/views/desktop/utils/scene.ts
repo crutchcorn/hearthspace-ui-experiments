@@ -1,3 +1,4 @@
+import { getWidgetInstances } from './widget-instances.ts'
 import { clamp } from './desktop.ts'
 import {
   type Bounds,
@@ -8,7 +9,6 @@ import {
 import type { CanvasDrawing } from '../types/drawing.ts'
 import {
   getFrameBounds,
-  FRAME_WIDGETS,
   getPlacement,
   getTargetGroup,
   setObjectPlacement,
@@ -249,7 +249,7 @@ export function projectScene(scene: Scene, view: Bounds) {
   const layout: FrameLayout = { ...scene.layout, placements }
   const workspace: Workspace = {
     ...scene.workspace,
-    controls: FRAME_WIDGETS.flatMap((widget): CanvasControl[] => {
+    controls: getWidgetInstances(layout).flatMap((widget): CanvasControl[] => {
       const target = { kind: 'widget' as const, id: widget.id }
       const placement = getPlacement(layout, target)
       if (
@@ -259,7 +259,7 @@ export function projectScene(scene: Scene, view: Bounds) {
         return []
       const width = Math.min(
         placement.width ??
-          (widget.id === 'tools' ? 299 : widget.id === 'apps' ? 320 : 54),
+          (widget.kind === 'tools' ? 299 : widget.kind === 'apps' ? 320 : 54),
         scene.workspace.width,
       )
       const height = Math.min(placement.height ?? 54, scene.workspace.height)
@@ -402,7 +402,8 @@ function canonicalLayout(
       ? previous.placements
       : placements,
   }
-  return next.placements === previous.placements &&
+  return next.widgets === previous.widgets &&
+    next.placements === previous.placements &&
     next.allowHideTools === previous.allowHideTools &&
     sameRecord(previous.groups, next.groups) &&
     sameRecord(previous.expanded, next.expanded) &&

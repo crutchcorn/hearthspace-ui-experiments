@@ -82,14 +82,18 @@ changes orientation. [Groups](frame-groups.md) can snap as a whole.
 ## Removal and recovery
 
 **Remove from frame** returns personal work to the canvas without deleting it.
-**Remove** hides shell controls, which remain available through search. Hidden
-controls return on the canvas when activated; search doesn't silently pin them.
+**Remove** retires the selected widget instance and its preferences. Its kind
+remains available through **Add Widget…** in the canvas context menu and **Add …**
+search results. Adding it again creates a new copy; other instances keep their
+placement and preferences. Legacy hidden controls can still be restored through
+their old search results.
 Canvas app shortcuts represent installed apps and aren't removable here.
 
-Canvas tools have an extra safeguard. Enable **Make canvas tools hide-able** in
-**Settings → System** before removing them, even as part of a group. Otherwise,
+Frame-attached Canvas tools have an extra safeguard. Canvas copies can be
+removed directly. Enable **Make canvas tools hide-able** in **Settings → System** before removing them, even as part of a group. Otherwise,
 a warning offers to open Settings. Search with `/` or `Ctrl/⌘ K` can recover the
-tools, and System settings also has **Restore canvas tools**.
+tools through **Add Canvas tools**, and System settings also has
+**Restore canvas tools**.
 
 Placement, groups, detail preferences, and the hiding preference are saved in the
 browser scene. A completed layout drop also settles covered work. Background

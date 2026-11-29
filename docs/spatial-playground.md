@@ -159,6 +159,12 @@ Overview shares its layer above pinned items.
 
 `FRAME_WIDGETS` defines Notifications, Clock, Wi-Fi, Bluetooth, Sound, Battery,
 Power, Canvas tools, and Apps, including default corners and search metadata.
+The catalog lives in `constants/widget-catalog.ts`; `layout.widgets` holds the
+placed copies as `{ id, kind }` records. Each copy renders by kind and uses its
+instance ID for placement, grouping, detail, clock options, and popup ownership.
+Legacy saves without a collection retain the starter IDs. Explicit empty
+collections stay empty, and new copies receive UUID-based IDs. See
+[Widgets](widgets.md) for the lifecycle and canvas context menu.
 The six system controls begin in a `system` frame group ordered
 `clock,wifi,bluetooth,volume,battery,power`; that grouping is editable.
 The [wireless controls](system-controls.md) share in-memory network selection,
@@ -286,8 +292,9 @@ Frame windows and items render through the shared frame host, outside the
 scrolling canvas. Each object appears once. Personal attachments retain their
 workspace identity and content; taking one off the frame returns it to the
 canvas. Desktop items return to Background, while windows return to Canvas.
-A removed widget becomes hidden and stays in the searchable catalog. There
-is no delete-shortcut action or uninstall flow.
+Removing a widget retires that instance. Its kind stays available through
+widget add actions, which create fresh copies. There is no delete-shortcut
+action or uninstall flow.
 
 Grouped windows retain their actual content. `FramePreviewSlot` reserves their
 place in the group's row or column and reports both slot bounds and outer
@@ -328,15 +335,17 @@ temporarily displacing canvas icons, controls, or drawings continues to preserve
 `peekOrigin` for the eventual return. These are separate consequences of deliberate layout
 editing and temporary overlap.
 
-Canvas tools are protected while `allowHideTools` is false. Attempting removal
-opens a warning with a route to System settings. Enabling **Make canvas tools
-hide-able** permits removal; disabling it restores hidden tools. **Restore
-canvas tools** returns them to their default corner without resetting other
-placements. Search through / or Ctrl/⌘ K remains available independently of
-the toolbar. Status search results reveal the placed control and open its
-panel there. Hidden controls return on the canvas. The Canvas tools result
-reveals the toolbar and opens its flat picker; Change layout is individually
-searchable when the user wants the editor.
+Frame-attached Canvas tools are protected while `allowHideTools` is false.
+Attempting frame removal opens a warning with a route to System settings.
+Canvas copies can be retired directly. Enabling **Make canvas tools hide-able**
+permits frame removal; disabling it adds tools back if none remain. **Restore
+canvas tools** returns a surviving copy to its default corner, or creates a
+fresh copy if none remain, without resetting other placements. Search through
+/ or Ctrl/⌘ K remains available independently of the toolbar. Status search
+results reveal the placed control and open its panel there. Legacy hidden
+controls return on the canvas. The Canvas tools result reveals the toolbar
+and opens its flat picker; Change layout is individually searchable when the
+user wants the editor.
 
 ## Desktop items
 
@@ -425,17 +434,17 @@ point counts when loading.
 
 Search is a primary canvas tool alongside desktop selection and Pan. Choosing it leaves the canvas in place until a background click opens search near that client-space point. The / shortcut selects Search and opens it near the upper center of the viewport. Ctrl/⌘ K also opens canvas search, independently of the placed toolbar or app launcher. Starting search exits focused view, closes other panels, clears selections, and holds the viewport at its current scroll position.
 
-The field stays near the clicked point, clamped to leave the shell controls available. Results use the space below a field in the upper half of the viewport, or above one in the lower half. With an empty query, desktop items, drawings, shell-widget catalog entries, and canvas tools gather into view, while windows move outside the viewport. Typing filters item titles and kinds, window titles and app names, numbered drawing names and ink/sketch terms, and widget and tool titles, descriptions, and keywords. Matching is case-insensitive and requires every space-separated query term to appear. For example, Notes can match a shortcut, Notes.txt, and open Notes windows, while `folder` finds desktop folders.
+The field stays near the clicked point, clamped to leave the shell controls available. Results use the space below a field in the upper half of the viewport, or above one in the lower half. With an empty query, desktop items, drawings, placed widget entries, widget add actions, and canvas tools gather into view, while windows move outside the viewport. Typing filters item titles and kinds, window titles and app names, numbered drawing names and ink/sketch terms, and widget and tool titles, descriptions, and keywords. Matching is case-insensitive and requires every space-separated query term to appear. For example, Notes can match a shortcut, Notes.txt, and open Notes windows, while `folder` finds desktop folders.
 
 `getCanvasSearchLayout` computes presentation coordinates and scales from the current workspace, viewport, anchor, and query. Matching items, actual window surfaces, drawing SVGs, and widget cards share a result grid; nonmatching objects move beyond a viewport edge. Attached objects temporarily use the result placement instead of their frame placement. Windows keep their content and chrome, with inner controls inactive while they act as search results. The original workspace coordinates, sizes, and stacking remain unchanged. Closing search removes these temporary placements, so panning, arrangement, and persistence continue to use the workspace's ordinary geometry.
 
-Results place desktop items first, then matching windows in front-to-back order, drawings, catalog widgets, and canvas tools. Up and Down change the selected result, wrapping at either end; Left and Right retain normal text-cursor behavior. Enter or clicking a result closes search, then opens the item's associated preview or focuses and centers the existing window. A pinned window opens at its frame edge. A canvas drawing is selected and centered; a pinned drawing stays at its screen position. Escape, the field's close button, empty-canvas input, or another shell or tool action also closes search. Dismissing it preserves the Search tool, ready for another background click. The field has no result count or instruction footer; a query without matches displays **No matches**.
+Results place desktop items first, then matching windows in front-to-back order, drawings, placed widgets and widget add actions, and canvas tools. Up and Down change the selected result, wrapping at either end; Left and Right retain normal text-cursor behavior. Enter or clicking a result closes search, then opens the item's associated preview or focuses and centers the existing window. A pinned window opens at its frame edge. A canvas drawing is selected and centered; a pinned drawing stays at its screen position. Escape, the field's close button, empty-canvas input, or another shell or tool action also closes search. Dismissing it preserves the Search tool, ready for another background click. The field has no result count or instruction footer; a query without matches displays **No matches**.
 
 `SearchControlPreview` gives widgets and tools recognizable icons. Status previews read the same `useSystemStatus` and `useNotifications` state as the placed controls, so their selected network, Bluetooth connection count, sound level, battery percentage, time, and unread state stay in sync. The Apps result previews favorite app icons. Individual app shortcuts retain their existing `AppIcon` rendering and launch their app.
 
 Status results open the existing control at its actual placement. A frame attachment keeps its edge and group; a canvas control is brought into view before its panel opens. A hidden control receives a saved canvas placement near the current view and opens there, rather than returning to a default frame corner. The Canvas tools result follows the same reveal behavior and opens a flat picker anchored to the toolbar. Apps reveals its control and opens the launcher. These paths reuse the placed controls and their panels.
 
-Individual tool results select their mode or run their action from `CANVAS_TOOL_CATALOG`; only Change layout opens the layout editor. The toolbar and search use the same catalog entries for names, shortcuts, and modes. Their icon component maps each tool to its glyph. Opening an existing control doesn't change its placement. Restoring a hidden control is an explicit placement change, separate from search's temporary result coordinates.
+Individual tool results select their mode or run their action from `CANVAS_TOOL_CATALOG`; only Change layout opens the layout editor. The toolbar and search use the same catalog entries for names, shortcuts, and modes. Their icon component maps each tool to its glyph. Opening an existing control doesn't change its placement. Restoring a legacy hidden control is an explicit placement change, separate from search's temporary result coordinates.
 
 The search field's pencil opens a one-line handwriting pad beside the query,
 on the same side as its results. The result layout reserves room for the pad.
@@ -453,7 +462,16 @@ app catalog. Recognition can be wrong. [Drawing recognition](recognition.md)
 records the model, download boundary, cancellation behavior, and ownership.
 This path is independent of the simulated AI-gathering preference.
 
-Canvas search uses the playground's local object metadata and the built-in widget and tool catalogs, including hidden controls. It doesn't inspect app contents or the host filesystem. The regular launcher search and dock continue to provide their existing routes to apps and window instances.
+Right-click empty canvas for **Add Widget…** to search only widget add actions.
+The filter belongs to the search session, not the query text, and clearing the
+query preserves it. Each add action creates a new canvas copy at the search's
+original location, then returns to the previous tool. Ordinary search starts
+with all result kinds. Removing a widget retires its identity and preferences;
+its kind stays available to add. Legacy hidden controls retain their existing
+restore path.
+
+Canvas search uses the playground's local object metadata, placed instances,
+and built-in widget and tool catalogs, including legacy hidden controls. It doesn't inspect app contents or the host filesystem. The regular launcher search and dock continue to provide their existing routes to apps and window instances.
 
 ## Arranging windows
 
@@ -623,7 +641,7 @@ across Settings windows.
 | [`scene-storage.ts`](../src/views/desktop/services/scene-storage.ts)                                                                                                | Single scene storage key, validation, and fresh scene fallback.                                              |
 | [`use-scene.ts`](../src/views/desktop/hooks/use-scene.ts)                                                                                                           | Shared scene state queue, workspace and layout adapters, viewport state, and saving.                         |
 | [`desktop.ts`](../src/views/desktop/utils/desktop.ts)                                                                                                               | Workspace geometry types, starter desktop items, window resizing, and arrangement.                           |
-| [`frame-layout.ts`](../src/views/desktop/utils/frame-layout.ts)                                                                                                     | Frame placements, ordered groups, widget catalog, status detail, frame bounds, offsets, and validation.      |
+| [`frame-layout.ts`](../src/views/desktop/utils/frame-layout.ts)                                                                                                     | Frame placements, ordered groups, widget retirement, status detail, frame bounds, offsets, and validation.   |
 | [`clock-format.ts`](../src/views/desktop/utils/clock-format.ts)                                                                                                     | Allowed date formats and shared locale-aware clock formatting.                                               |
 | [`layout-item-options.ts`](../src/views/desktop/utils/layout-item-options.ts)                                                                                       | Typed item preferences, defaults, saved-value readers, and immutable option updates.                         |
 | [`frame-collisions.ts`](../src/views/desktop/utils/frame-collisions.ts)                                                                                             | Positive-area attachment overlap and transitive group merging.                                               |
@@ -718,7 +736,9 @@ keeping their strokes. This change keeps the v3 save and doesn't reset it.
 The frame layout does not also save item or drawing positions.
 `useScene` debounces the single save by 200 milliseconds.
 
-Within the current scene format, untouched older default system groups migrate
+Within the current scene format, legacy saves without an explicit widget
+collection retain their starter identities. In those saves, untouched older
+default system groups migrate
 from Clock, Wi-Fi, Sound, Battery (with or without Power) to
 `clock,wifi,bluetooth,volume,battery,power`. This applies to the unchanged
 top-right default group, inserting Bluetooth after Wi-Fi and adding Power at
@@ -727,12 +747,18 @@ choices are preserved. Customized groups are not rebuilt. When Bluetooth has
 no saved placement in a custom layout, it starts as a standalone top-edge
 control at position `0.35`; a missing Power control starts at top-center.
 
-`FrameLayout.options` stores item preferences by target key, independently of
-placement, group membership, and expanded status. The clock currently saves
-`options['widget:clock'].dateFormat` as `none`, `weekday`, `short`, `numeric`, or
+`FrameLayout.widgets` stores each instance's ID and kind. Adding a copy
+materializes the legacy starter collection when necessary; removal filters out
+that ID and its placement, expansion, and options. Neither an empty collection
+nor a missing retired starter is filled back in on reload.
+
+`FrameLayout.options` stores item preferences by instance target key, independently of
+placement, group membership, and expanded status. Each clock saves
+`options['widget:<instance-id>'].dateFormat` as `none`, `weekday`, `short`, `numeric`, or
 `long`. Missing or invalid values use `none` (time only); readers discard
-unknown option keys and fields. Moving, grouping, or hiding the clock preserves
-its date format, and reloading restores it from the existing scene save.
+unknown option keys and fields, and only accept date options for existing
+clock IDs. Moving or grouping a clock preserves its date format; retiring it
+removes the preference. The starter clock retains `widget:clock`.
 
 `readScene` validates the canonical records directly. It doesn't project a
 frame attachment into a viewport, parse that presentation as canvas geometry,

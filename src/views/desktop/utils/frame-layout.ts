@@ -1,3 +1,11 @@
+import {
+  getWidgetDefinition,
+  getWidgetInstances,
+  getWidgetKind,
+  readWidgetInstances,
+} from './widget-instances.ts'
+import type { WidgetInstance } from '../types/widgets.ts'
+export { FRAME_WIDGETS } from '../constants/widget-catalog.ts'
 import type { Bounds } from '../types/desktop.ts'
 import {
   readLayoutItemOptions,
@@ -67,6 +75,7 @@ export type FrameGroup = {
   members: LayoutTarget[]
 }
 export type FrameLayout = {
+  widgets?: WidgetInstance[]
   placements: Record<string, ObjectPlacement>
   allowHideTools: boolean
   groups?: Record<string, FrameGroup>
@@ -74,96 +83,47 @@ export type FrameLayout = {
   options?: Partial<LayoutItemOptionsMap>
 }
 
-export const FRAME_WIDGETS = [
-  {
-    id: 'notifications',
-    title: 'Notifications',
-    description: 'Recent notifications and activity.',
-    keywords: ['activity', 'inbox', 'alerts'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 0 },
-  },
-  {
-    id: 'clock',
-    title: 'Clock',
-    description: 'The time and calendar.',
-    keywords: ['date', 'time', 'calendar', 'system tray'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 1 },
-  },
-  {
-    id: 'wifi',
-    title: 'Wi-Fi',
-    description: 'Network connection and controls.',
-    keywords: ['wifi', 'network', 'internet', 'wireless', 'system tray'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 1 },
-  },
-  {
-    id: 'bluetooth',
-    title: 'Bluetooth',
-    description: 'Bluetooth devices and connection controls.',
-    keywords: ['wireless', 'devices', 'headphones', 'pairing', 'system tray'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 0.35 },
-  },
-  {
-    id: 'volume',
-    title: 'Sound',
-    description: 'Sound output and volume.',
-    keywords: ['volume', 'audio', 'speaker', 'system tray'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 1 },
-  },
-  {
-    id: 'battery',
-    title: 'Battery',
-    description: 'Battery charge and power status.',
-    keywords: ['power', 'charge', 'percentage', 'system tray'],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 1 },
-  },
-  {
-    id: 'power',
-    title: 'Power',
-    description: 'Lock, sign out, restart, or shut down.',
-    keywords: [
-      'lock',
-      'lock screen',
-      'sign out',
-      'log off',
-      'reboot',
-      'shutdown',
-      'system tray',
-    ],
-    defaultPlacement: { surface: 'frame', edge: 'top', position: 0.5 },
-  },
-  {
-    id: 'tools',
-    title: 'Canvas tools',
-    description: 'Choose a canvas tool.',
-    keywords: ['toolbar', 'toolbox', 'canvas tools'],
-    defaultPlacement: { surface: 'frame', edge: 'bottom', position: 0 },
-  },
-  {
-    id: 'apps',
-    title: 'Apps',
-    description: 'App launcher, favorites, and running windows.',
-    keywords: ['dock', 'launcher', 'favorites', 'running', 'open windows'],
-    defaultPlacement: { surface: 'frame', edge: 'bottom', position: 1 },
-  },
-] as const
-
 export function targetKey(target: LayoutTarget): string {
   return `${target.kind}:${target.id}`
 }
 
-function defaultPlacement(target: LayoutTarget): ObjectPlacement {
-  return (
-    (target.kind === 'widget'
-      ? FRAME_WIDGETS.find((widget) => widget.id === target.id)
-          ?.defaultPlacement
-      : undefined) ?? {
-      surface:
-        target.kind === 'item' || target.kind === 'drawing'
-          ? 'background'
-          : 'canvas',
-    }
-  )
+/** Retire this copy and its preferences; grouping remains owned by layout. */
+export function removeWidgetInstance(
+  layout: FrameLayout,
+  id: string,
+): FrameLayout {
+  if (!getWidgetKind(layout, id)) return layout
+  const target: LayoutTarget = { kind: 'widget', id }
+  const next = ungroupFrameTarget(layout, target)
+  const placements = { ...next.placements }
+  const expanded = { ...next.expanded }
+  const options = { ...next.options }
+  delete placements[targetKey(target)]
+  delete expanded[id]
+  delete options[`widget:${id}`]
+  return {
+    ...next,
+    widgets: getWidgetInstances(next).filter((widget) => widget.id !== id),
+    placements,
+    expanded,
+    options,
+  }
+}
+
+function defaultPlacement(
+  target: LayoutTarget,
+  layout: FrameLayout,
+): ObjectPlacement {
+  if (target.kind === 'widget') {
+    const definition = getWidgetDefinition(layout, target.id)
+    if (definition) return definition.defaultPlacement
+  }
+  return {
+    surface:
+      target.kind === 'item' || target.kind === 'drawing'
+        ? 'background'
+        : 'canvas',
+  }
 }
 
 function allowsPlacement(target: LayoutTarget, placement: ObjectPlacement) {
@@ -178,13 +138,14 @@ function protectPlacement(
   target: LayoutTarget,
   placement: ObjectPlacement,
 ): ObjectPlacement {
-  if (!allowsPlacement(target, placement)) return defaultPlacement(target)
+  if (!allowsPlacement(target, placement))
+    return defaultPlacement(target, layout)
   if (target.kind === 'drawing' && placement.surface === 'canvas')
     return { ...placement, surface: 'background' }
   if (placement.surface !== 'hidden') return placement
-  if (target.kind !== 'widget') return defaultPlacement(target)
-  if (target.id === 'tools' && !layout.allowHideTools)
-    return defaultPlacement(target)
+  if (target.kind !== 'widget') return defaultPlacement(target, layout)
+  if (getWidgetKind(layout, target.id) === 'tools' && !layout.allowHideTools)
+    return defaultPlacement(target, layout)
   return placement
 }
 
@@ -217,7 +178,7 @@ export function getPlacement(
     layout,
     target,
     layout.placements[targetKey(placementTarget)] ??
-      defaultPlacement(group?.members[0] ?? target),
+      defaultPlacement(group?.members[0] ?? target, layout),
   )
 }
 
@@ -362,8 +323,9 @@ const EXPANDABLE_WIDGETS = new Set([
 ])
 
 export function getWidgetExpanded(layout: FrameLayout, id: string): boolean {
-  if (!EXPANDABLE_WIDGETS.has(id)) return false
-  return layout.expanded?.[id] ?? (id === 'clock' || id === 'notifications')
+  const kind = getWidgetKind(layout, id)
+  if (!kind || !EXPANDABLE_WIDGETS.has(kind)) return false
+  return layout.expanded?.[id] ?? (kind === 'clock' || kind === 'notifications')
 }
 
 export function setWidgetExpanded(
@@ -371,7 +333,8 @@ export function setWidgetExpanded(
   id: string,
   expanded: boolean,
 ): FrameLayout {
-  if (!EXPANDABLE_WIDGETS.has(id)) return layout
+  const kind = getWidgetKind(layout, id)
+  if (!kind || !EXPANDABLE_WIDGETS.has(kind)) return layout
   return { ...layout, expanded: { ...layout.expanded, [id]: expanded } }
 }
 
@@ -380,16 +343,22 @@ export function setAllowHideTools(
   allowHideTools: boolean,
 ): FrameLayout {
   const next = { ...layout, allowHideTools }
-  const tools: LayoutTarget = { kind: 'widget', id: 'tools' }
-  if (
-    !allowHideTools &&
-    layout.placements[targetKey(tools)]?.surface === 'hidden'
-  )
-    return setObjectPlacement(next, tools, defaultPlacement(tools))
-  return next
+  if (allowHideTools) return next
+  let restored = next
+  for (const widget of getWidgetInstances(layout)) {
+    if (
+      widget.kind !== 'tools' ||
+      layout.placements[`widget:${widget.id}`]?.surface !== 'hidden'
+    )
+      continue
+    const target: LayoutTarget = { kind: 'widget', id: widget.id }
+    const placement = defaultPlacement(target, layout)
+    restored = setObjectPlacement(restored, target, placement)
+  }
+  return restored
 }
 
-function readTarget(key: string): LayoutTarget | null {
+function readTarget(key: string, layout: FrameLayout): LayoutTarget | null {
   const separator = key.indexOf(':')
   const kind = key.slice(0, separator)
   const id = key.slice(separator + 1)
@@ -403,8 +372,7 @@ function readTarget(key: string): LayoutTarget | null {
       kind !== 'group')
   )
     return null
-  if (kind === 'widget' && !FRAME_WIDGETS.some((widget) => widget.id === id))
-    return null
+  if (kind === 'widget' && !getWidgetKind(layout, id)) return null
   return { kind, id }
 }
 
@@ -505,6 +473,8 @@ export function readFrameLayout(value: unknown): FrameLayout {
     groups: {},
   }
   const saved = isRecord(value) ? value : {}
+  if (Array.isArray(saved.widgets))
+    layout.widgets = readWidgetInstances(saved.widgets)
   layout.allowHideTools = saved.allowHideTools === true
   const savedPlacements = isRecord(saved.placements) ? saved.placements : {}
   const hasSavedWidget = (id: string) =>
@@ -522,7 +492,7 @@ export function readFrameLayout(value: unknown): FrameLayout {
   const hasSavedPower = hasSavedWidget('power')
   const hasSavedBluetooth = hasSavedWidget('bluetooth')
   for (const [key, savedPlacement] of Object.entries(savedPlacements)) {
-    const target = readTarget(key)
+    const target = readTarget(key, layout)
     const placement = readPlacement(savedPlacement)
     if (target && placement && allowsPlacement(target, placement))
       layout.placements[key] = protectPlacement(layout, target, placement)
@@ -552,7 +522,7 @@ export function readFrameLayout(value: unknown): FrameLayout {
             candidate.kind !== 'window')
         )
           continue
-        const member = readTarget(`${candidate.kind}:${candidate.id}`)
+        const member = readTarget(`${candidate.kind}:${candidate.id}`, layout)
         if (!member) continue
         const key = targetKey(member)
         if (claimedMembers.has(key) || keys.has(key)) continue
@@ -572,6 +542,7 @@ export function readFrameLayout(value: unknown): FrameLayout {
       // Upgrade only exact saved defaults. Explicit placements and groups,
       // including hidden controls, take precedence over new defaults.
       if (
+        !layout.widgets &&
         id === 'system' &&
         value.members.length === members.length &&
         isRecord(savedGroupPlacement) &&
@@ -600,7 +571,7 @@ export function readFrameLayout(value: unknown): FrameLayout {
         delete layout.placements[targetKey(member)]
       }
     }
-  } else {
+  } else if (!layout.widgets) {
     const group = systemGroup(!hasSavedPower, !hasSavedBluetooth)
     layout.groups![group.id] = group
     layout.placements[targetKey({ kind: 'group', id: group.id })] = {
@@ -610,18 +581,25 @@ export function readFrameLayout(value: unknown): FrameLayout {
     }
   }
   for (const key of Object.keys(layout.placements)) {
-    const target = readTarget(key)
+    const target = readTarget(key, layout)
     if (target?.kind === 'group' && !Object.hasOwn(layout.groups!, target.id))
       delete layout.placements[key]
   }
   if (isRecord(saved.expanded)) {
     layout.expanded = {}
     for (const [id, expanded] of Object.entries(saved.expanded))
-      if (EXPANDABLE_WIDGETS.has(id) && typeof expanded === 'boolean')
+      if (
+        EXPANDABLE_WIDGETS.has(getWidgetKind(layout, id) ?? '') &&
+        typeof expanded === 'boolean'
+      )
         layout.expanded[id] = expanded
   }
-  if (Object.hasOwn(saved, 'options'))
-    layout.options = readLayoutItemOptions(saved.options)
+  if (Object.hasOwn(saved, 'options')) {
+    const clockIds = getWidgetInstances(layout)
+      .filter((widget) => widget.kind === 'clock')
+      .map((widget) => widget.id)
+    layout.options = readLayoutItemOptions(saved.options, clockIds)
+  }
   return layout
 }
 

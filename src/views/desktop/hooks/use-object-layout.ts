@@ -1,3 +1,9 @@
+import {
+  getWidgetDefinition,
+  getWidgetInstances,
+  getWidgetKind,
+  addWidgetInstance,
+} from '../utils/widget-instances'
 import { LAYOUT_MOTION_ID } from '../constants/layout-motion'
 import {
   useCallback,
@@ -14,6 +20,7 @@ import type { Workspace, Bounds } from '../types/desktop'
 import type { SceneActions } from './use-scene'
 import {
   getPlacement,
+  setObjectPlacement,
   setAllowHideTools,
   targetKey,
   getFrameDropTarget,
@@ -26,6 +33,7 @@ import {
   type FrameEdge,
   type FrameGuideZone,
   FRAME_WIDGETS,
+  removeWidgetInstance,
   getTargetGroup,
   getFrameGroups,
   mergeFrameTargets,
@@ -256,7 +264,7 @@ export default function useObjectLayout(
           kind: 'group' as const,
           id: group.id,
         })),
-        ...FRAME_WIDGETS.map((widget) => ({
+        ...getWidgetInstances(layout).map((widget) => ({
           kind: 'widget' as const,
           id: widget.id,
         })),
@@ -1045,15 +1053,41 @@ export default function useObjectLayout(
     if (!selected) return
     if (
       !layout.allowHideTools &&
-      ((selected.kind === 'widget' && selected.id === 'tools') ||
+      ((selected.kind === 'widget' &&
+        getWidgetKind(layout, selected.id) === 'tools' &&
+        placement(selected).surface === 'frame') ||
         (selected.kind === 'group' &&
           getFrameGroups(layout)
             .find((group) => group.id === selected.id)
             ?.members.some(
-              (member) => member.kind === 'widget' && member.id === 'tools',
+              (member) =>
+                member.kind === 'widget' &&
+                getWidgetKind(layout, member.id) === 'tools',
             )))
     ) {
       setWarning(true)
+      return
+    }
+    if (selected.kind === 'widget') {
+      setLayout((current) => removeWidgetInstance(current, selected.id))
+      setSelected(null)
+      return
+    }
+    if (selected.kind === 'group') {
+      const members =
+        getFrameGroups(layout).find((group) => group.id === selected.id)
+          ?.members ?? []
+      place(selected, { surface: 'hidden' })
+      setLayout((current) =>
+        members.reduce(
+          (next, member) =>
+            member.kind === 'widget'
+              ? removeWidgetInstance(next, member.id)
+              : next,
+          current,
+        ),
+      )
+      setSelected(null)
       return
     }
     place(selected, {
@@ -1066,17 +1100,30 @@ export default function useObjectLayout(
     setSelected(null)
   }
   function restoreTools() {
-    place(
-      { kind: 'widget', id: 'tools' },
-      FRAME_WIDGETS.find((widget) => widget.id === 'tools')!.defaultPlacement,
+    const existing = getWidgetInstances(layout).find(
+      (widget) => widget.kind === 'tools',
     )
+    const id = existing?.id ?? `widget-${crypto.randomUUID()}`
+    const defaultPlacement = FRAME_WIDGETS.find(
+      (widget) => widget.id === 'tools',
+    )!.defaultPlacement
+    setLayout((current) => {
+      const next = existing
+        ? current
+        : addWidgetInstance(
+            current,
+            { id, kind: 'tools' },
+            { x: view.x + 100, y: view.y + 100 },
+          )
+      return setObjectPlacement(next, { kind: 'widget', id }, defaultPlacement)
+    })
   }
   const title = !selected
     ? ''
     : selected.kind === 'group'
       ? 'Frame group'
       : selected.kind === 'widget'
-        ? (FRAME_WIDGETS.find((item) => item.id === selected.id)?.title ?? '')
+        ? (getWidgetDefinition(layout, selected.id)?.title ?? '')
         : selected.kind === 'window'
           ? (workspace.windows.find((item) => item.id === selected.id)?.title ??
             '')
@@ -1103,7 +1150,7 @@ export default function useObjectLayout(
         'bluetooth',
         'volume',
         'battery',
-      ].includes(selected.id)
+      ].includes(getWidgetKind(layout, selected.id) ?? '')
         ? getWidgetExpanded(layout, selected.id)
         : undefined,
     toggleExpanded: () => {
@@ -1172,8 +1219,14 @@ export default function useObjectLayout(
     restoreTools,
     attachSelected,
     title,
-    setAllowHideTools: (allow: boolean) =>
-      setLayout((current) => setAllowHideTools(current, allow)),
+    setAllowHideTools: (allow: boolean) => {
+      setLayout((current) => setAllowHideTools(current, allow))
+      if (
+        !allow &&
+        !getWidgetInstances(layout).some((widget) => widget.kind === 'tools')
+      )
+        restoreTools()
+    },
     events: {
       onPointerDownCapture,
       onPointerMove,

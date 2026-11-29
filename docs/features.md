@@ -10,11 +10,10 @@ important exceptions, saved state, and source ownership. These pages reflect
 the implemented experiment, including the later revisions to earlier ideas.
 They aren't a promise that the browser controls a Linux desktop.
 
-The agreed [widget model](widgets.md) defines independently addable copies of
-desktop tools, shared underlying state, and persistent per-copy identity.
-The playground currently has one fixed identity per built-in control, with
-placement, grouping, and hide/restore behavior. The widget page distinguishes
-that implementation from the model guiding future work.
+[Widgets](widgets.md) are independently placed desktop tools. Right-click empty
+canvas and choose **Add Widget…** to add another copy of a built-in kind. Each
+copy keeps its own placement and presentation preferences while sharing the
+underlying device and application state.
 
 The [Storybook catalog](storybook.md) lets you preview shared controls and
 desktop components in either theme.
@@ -39,6 +38,7 @@ with reset, minus, and plus placeholders below the map. Reset is disabled.
 
 | Feature                                    | Start here                                                                                                            |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| [Canvas widgets](widgets.md)               | Right-click empty canvas to add independent copies; move, group, remove, and reload them.                             |
 | [Change layout](frame-layout.md)           | Animate icons and windows onto and off the frame. Toolbars turn around your grip; corner squares are pointer targets. |
 | [Frame groups](frame-groups.md)            | Combine icons, controls, and window previews on a shared surface. Overlaps join groups.                               |
 | [Pinned windows](pinned-windows.md)        | Preview the recessed edge strip while editing, reveal more on hover, and open on click.                               |
@@ -50,8 +50,8 @@ with reset, minus, and plus placeholders below the map. Reset is disabled.
 
 Four corners are the starting arrangement: notifications at top left, system
 status at top right, canvas tools at bottom left, and apps at bottom right.
-Custom layouts can depart from it. Canvas tools require an explicit hide-able
-setting before removal; keyboard search remains available to find them again.
+Custom layouts can depart from it. Frame-attached Canvas tools require an
+explicit hide-able setting before removal; keyboard search remains available to find them again.
 Open popovers and Overview appear above pinned icons, windows, and other frame
 attachments while their triggers keep their chosen placement.
 
@@ -135,7 +135,8 @@ extending the experiment, while the shell itself stays concise.
 | Ideal/Realistic appearance toggle                                          | Varied app presentation is always active; no appearance-mode selector remains.                                                  |
 | Battery-percentage setting                                                 | Show details/Icon only in Change layout controls battery detail like other status items.                                        |
 | A Workspace app and new-workspace action                                   | Removed. One saved spatial scene remains; there is no workspace-switching feature.                                              |
-| Fixed, inseparable corner toolbars                                         | Four-corner defaults can be split, moved, hidden, and grouped.                                                                  |
+| One fixed copy of each shell control                                       | Add creates another instance. Removal retires that copy; the kind remains available in the widget catalog.                      |
+| Fixed, inseparable corner toolbars                                         | Four-corner defaults can be split, moved, removed, and grouped.                                                                 |
 | Separate canvas coordinates and frame placement for the same item          | One scene location determines where each item belongs. Old split layout saves are deliberately ignored.                         |
 | Opaque Settings content with glass only around it                          | Settings now builds up translucent layers throughout; third-party previews retain their own materials.                          |
 | Accent-colored washes across the dotted canvas and nested panels           | The canvas uses a uniform field per mode; faint edge tint belongs to outer materials, with uniform nested layers.               |

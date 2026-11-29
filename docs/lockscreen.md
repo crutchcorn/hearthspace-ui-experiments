@@ -37,7 +37,8 @@ Unlocking returns focus to Power. Each new lock starts with an empty, masked
 password field and no previous error.
 
 Power is an icon-only [system control](system-controls.md). It can be moved,
-grouped, hidden, or recovered through canvas search like the other controls.
+grouped, or removed like the other [widget instances](widgets.md).
+**Add Power** in canvas search creates another copy.
 Searching for **Power**, **Lock screen**, or **Reboot** finds its menu. Its
 placement is saved with the scene.
 

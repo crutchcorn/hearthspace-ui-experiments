@@ -6,9 +6,9 @@ or launcher lets you keep a useful capability beside your work.
 
 This is the agreed model for future widget work in this playground, based on
 the Linux project's [Widgets, canvas, and frame](https://github.com/crutchcorn/hearthspace/blob/main/docs/WIDGETS.md)
-description. The current browser experiment implements placement for a fixed
-set of controls. Adding independent copies and retiring their identities are
-still future work; adopting this model doesn't change the running interface.
+description. The browser experiment supports independent copies of its nine built-in
+widget kinds, with canvas placement, removal, and saved per-copy preferences.
+The limits below distinguish that implementation from the broader Linux model.
 
 ## Tools beside the work
 
@@ -53,13 +53,28 @@ An App launcher widget can open the app catalog independently of a dock.
 
 ## Add, move, and remove
 
-In the agreed model, right-clicking empty canvas and choosing **Add Widget…**
+Right-clicking empty canvas and choosing **Add Widget…**
 opens canvas search filtered to widget add actions. Ordinary search includes
 those actions alongside other results. The filter is search-session state;
 the editable query contains only what the user types. Each activation adds a
 new copy at the search's original canvas location, even if that kind already
-exists elsewhere. The empty-canvas route remains available after all widgets
-have been removed.
+exists elsewhere. Its first measured size fits it within the visible canvas's
+normal shell clearance near an edge; later moves keep the position you choose.
+The empty-canvas route remains available after all widgets
+have been removed. **Menu** or **Shift+F10** opens the context menu from the
+keyboard on the canvas.
+
+Search for a kind, such as Clock, then click **Add Clock** or choose its result
+with Up/Down and Enter. Closing the picker or adding a copy returns to the
+previous canvas tool. Opening it from Change layout exits to desktop selection.
+Clearing the query keeps the widgets-only scope; ordinary search starts with
+the full scope again.
+
+Right-click a placed widget for **Change layout…** or **Remove Widget**.
+The layout editor also offers Remove. Frame-attached Canvas tools retain the
+**Make canvas tools hide-able** safeguard in Settings; canvas copies can be
+removed directly. Settings can restore a surviving Canvas tools copy or add a
+fresh one when none remain.
 
 **Change layout** moves an existing instance between canvas layers and the
 frame, or places it in a group. Moving or grouping preserves its identity,
@@ -107,17 +122,21 @@ desktop behavior with React state and browser persistence.
 - **Placement and grouping:** Change layout moves Notifications, Clock, Wi-Fi,
   Bluetooth, Sound, Battery, Power, Canvas tools, and Apps between canvas layers
   and frame groups. Apps currently combines the dock and launcher trigger.
-- **One identity per built-in control:** the fixed list uses identifiers such
-  as `clock`, `volume`, `tools`, and `apps`. It cannot create two independent
-  clocks, and it has no Add Widget picker or standalone App launcher widget.
-  Brightness and Application tray aren't currently available as widgets.
-- **Hide and restore:** removing a control hides its existing identity. Search
-  restores that same control on the canvas. Canvas tools also have a hiding
-  safeguard and Settings recovery. Retirement and adding a fresh copy will
-  replace this lifecycle when instance support is implemented.
-- **Saved layout:** the browser scene saves placement, group membership, detail
-  choices, and the clock's date format. Options currently use fixed target keys
-  such as `widget:clock`; they aren't yet keyed by independent instance IDs.
+- **Independent instances:** every add action creates a fresh UUID-based ID.
+  Starter copies retain their legacy IDs, such as `clock` and `apps`, so saved
+  layouts keep their placements. Copies of the same kind can move, group, and
+  open popovers independently while sharing underlying state.
+- **Retirement:** Remove deletes that instance, its placement, and presentation
+  preferences. Adding the kind again creates a new copy. A saved empty
+  collection stays empty. Earlier saves with hidden controls preserve those
+  hidden placements; their old search results can still restore them.
+- **Saved layout:** the existing browser scene stores the instance collection,
+  placements, group membership, detail choices, and each clock's date format.
+  Preferences use `widget:<instance-id>` keys. Legacy saves without an instance
+  collection use the starter identities until the collection is edited.
+- **Available kinds:** the picker offers the nine controls listed above. Apps
+  combines the dock and launcher trigger. A standalone App launcher, Brightness,
+  and Application tray remain unimplemented.
 - **Existing app shortcuts:** every catalog app still has a permanent desktop
   shortcut. That earlier experiment remains current behavior until a separate
   change adopts the catalog and explicit-shortcut distinction above.
@@ -132,17 +151,28 @@ See [Change layout](frame-layout.md), [canvas search](canvas-search.md),
 
 ## Relevant source files
 
+- [`widget-catalog.ts`](../src/views/desktop/constants/widget-catalog.ts) and
+  [`widget-instances.ts`](../src/views/desktop/utils/widget-instances.ts): kinds,
+  instance identities, validation, and canvas creation.
+- [`canvas-context-menu.tsx`](../src/views/desktop/components/canvas-context-menu.tsx):
+  canvas/widget menu presentation and keyboard navigation.
 - [`frame-layout.ts`](../src/views/desktop/utils/frame-layout.ts): the fixed
-  control list, target keys, placement, groups, and hidden-control policy.
+  target keys, placement, grouping, retirement, and legacy hidden-control policy.
 - [`scene.ts`](../src/views/desktop/utils/scene.ts) and
   [`scene-storage.ts`](../src/views/desktop/services/scene-storage.ts): canonical
   scene state, projection, and validation of saved layouts.
 - [`use-object-layout.ts`](../src/views/desktop/hooks/use-object-layout.ts):
   layout editing, movement, grouping, removal, and recovery.
 - [`layout-item-options.ts`](../src/views/desktop/utils/layout-item-options.ts):
-  the current fixed-target presentation preferences.
+  validated clock preferences keyed by instance identity.
 - [`use-desktop.ts`](../src/views/desktop/hooks/use-desktop.ts): search entries,
   activation, shared control state, and popup coordination.
 - [`frame-shell.tsx`](../src/views/desktop/components/frame-shell.tsx) and
   [`placed-widget.tsx`](../src/views/desktop/components/placed-widget.tsx):
   presentation of the existing controls in their chosen locations.
+
+[Widget browser tests](../tests/browser/widgets.test.tsx) exercise the context
+menu, scoped picker, independent clock preferences and popovers, shared sound
+state, removal, reload, and empty-collection recovery.
+[Instance tests](../tests/widget-instances.test.ts) cover saved identity,
+grouping, final-copy removal, and invalid records.

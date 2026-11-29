@@ -23,8 +23,10 @@ a 24-hour clock. For example, the same numeric date appears as `18/10/2026` in a
 English (UK) locale. This feature doesn't change the computer's timezone or date.
 
 The expanded clock and its search preview update immediately. Choosing **Icon
-only** hides the label without discarding the date preference. Moving, grouping,
-or hiding the clock also preserves it, and the browser scene saves the choice.
+only** hides the label without discarding the date preference. Moving or grouping
+the clock also preserves it, and the browser scene saves the choice.
+Each [clock instance](widgets.md) has its own date format. Removing that copy
+retires its preference; a new copy starts with Time only.
 A longer label can cause neighboring frame items to group if their bounds
 overlap, following the normal [frame grouping](frame-groups.md) rule.
 
@@ -34,9 +36,11 @@ The generic layout editor accepts item-specific controls as children. It doesn't
 contain a clock branch. [LayoutItemControls](../src/views/desktop/components/layout-item-controls.tsx)
 looks up controls by target key. [The desktop view](../src/views/desktop/desktop.view.tsx)
 supplies [ClockLayoutControls](../src/views/desktop/components/clock-layout-controls.tsx)
-for `widget:clock`.
+for the selected clock instance's `widget:<instance-id>` target key. The starter
+clock retains `widget:clock`.
 
-To add another item's options, extend the typed map in
+The reader accepts date formats only for saved clock instance IDs. To add
+another kind of item option, extend the typed map and validation in
 [layout-item-options](../src/views/desktop/utils/layout-item-options.ts), define defaults and a reader
 that validates saved values, then supply its controls for that target in the desktop view. Keep the
 item's behavior in its own implementation. This lets another control expose a

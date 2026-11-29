@@ -21,16 +21,20 @@ export function useDockFavorites(items: DesktopItem[]) {
   function isFavoriteDrop(itemId: string | null, x: number, y: number) {
     const item = items.find((item) => item.id === itemId)
     if (item?.kind !== 'app') return false
-    const target = launcherTrigger.current
-    if (!target || target.closest('[hidden]')) return false
-    const bounds = target.getBoundingClientRect()
-    return (
-      bounds.width > 0 &&
-      x >= bounds.left - 10 &&
-      x <= bounds.right + 10 &&
-      y >= bounds.top - 10 &&
-      y <= bounds.bottom + 10
+    const triggers = document.querySelectorAll<HTMLElement>(
+      '[data-favorite-drop-target]',
     )
+    return Array.from(triggers).some((target) => {
+      if (target.closest('[hidden]')) return false
+      const bounds = target.getBoundingClientRect()
+      return (
+        bounds.width > 0 &&
+        x >= bounds.left - 10 &&
+        x <= bounds.right + 10 &&
+        y >= bounds.top - 10 &&
+        y <= bounds.bottom + 10
+      )
+    })
   }
 
   function hoverFavoriteDrop(itemId: string | null, x: number, y: number) {

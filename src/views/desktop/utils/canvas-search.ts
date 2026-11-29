@@ -19,6 +19,12 @@ interface SearchEntry {
   keywords: readonly string[]
 }
 
+interface CanvasSearchCatalog {
+  widgetsOnly?: boolean
+  widgets?: readonly SearchEntry[]
+  tools?: readonly SearchEntry[]
+}
+
 export interface SearchPlacement {
   x: number
   y: number
@@ -132,27 +138,26 @@ export function getCanvasSearchLayout(
   anchor: { x: number; y: number },
   query: string,
   handwritingOpen = false,
-  extra?: {
-    widgets?: readonly SearchEntry[]
-    tools?: readonly SearchEntry[]
-  },
+  extra?: CanvasSearchCatalog,
 ) {
   const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const matches = (text: string) =>
     words.every((word) => text.toLocaleLowerCase().includes(word))
-  const items = workspace.items.filter((item) =>
-    matches(`${item.title} ${item.kind}`),
+  const items = workspace.items.filter(
+    (item) => !extra?.widgetsOnly && matches(`${item.title} ${item.kind}`),
   )
-  const windows = words.length
-    ? workspace.windows.toReversed().filter((item) => {
-        const app = APP_CATALOG.find((entry) => entry.id === item.appId)
-        return matches(
-          `${item.title} ${app?.name ?? (item.kind === 'notes' ? 'Notes' : '')} window`,
-        )
-      })
-    : []
-  const drawings = workspace.drawings.filter((_drawing, index) =>
-    matches(`Drawing ${index + 1} ink sketch`),
+  const windows =
+    words.length && !extra?.widgetsOnly
+      ? workspace.windows.toReversed().filter((item) => {
+          const app = APP_CATALOG.find((entry) => entry.id === item.appId)
+          return matches(
+            `${item.title} ${app?.name ?? (item.kind === 'notes' ? 'Notes' : '')} window`,
+          )
+        })
+      : []
+  const drawings = workspace.drawings.filter(
+    (_drawing, index) =>
+      !extra?.widgetsOnly && matches(`Drawing ${index + 1} ink sketch`),
   )
   const allWidgets = extra?.widgets ?? []
   const widgets = allWidgets.filter((widget) =>
@@ -160,7 +165,7 @@ export function getCanvasSearchLayout(
       `${widget.title} ${widget.description} ${widget.keywords.join(' ')} widget`,
     ),
   )
-  const allTools = extra?.tools ?? []
+  const allTools = extra?.widgetsOnly ? [] : (extra?.tools ?? [])
   const tools = allTools.filter((tool) =>
     matches(
       `${tool.title} ${tool.description} ${tool.keywords.join(' ')} tool`,
