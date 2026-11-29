@@ -10,6 +10,12 @@ important exceptions, saved state, and source ownership. These pages reflect
 the implemented experiment, including the later revisions to earlier ideas.
 They aren't a promise that the browser controls a Linux desktop.
 
+The agreed [widget model](widgets.md) defines independently addable copies of
+desktop tools, shared underlying state, and persistent per-copy identity.
+The playground currently has one fixed identity per built-in control, with
+placement, grouping, and hide/restore behavior. The widget page distinguishes
+that implementation from the model guiding future work.
+
 The [Storybook catalog](storybook.md) lets you preview shared controls and
 desktop components in either theme.
 

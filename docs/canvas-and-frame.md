@@ -14,6 +14,11 @@ of removed controls in the playground. The [feature list](features.md)
 describes what you can try and its limits; this document records the decisions
 behind the behavior.
 
+The agreed [widget model](widgets.md) defines the tools placed beside the work,
+including the distinction between a capability's kind and each placed instance.
+It also records where the playground's existing fixed controls, hide/restore
+behavior, and automatic app shortcuts still differ from that model.
+
 ## Two places, one collection of things
 
 The canvas extends beyond the viewport. Windows, app shortcuts, files, folders,
@@ -206,11 +211,17 @@ Closing a pinned window is a separate action. Its confirmation says **Close
 and remove from pinned?** because this closes the window as well as removing
 its attachment. Canceling keeps both.
 
-All installed apps have a shortcut on the canvas. Moving one far away or
-attaching it to the frame doesn't remove the app from that collection. Only
+In the current playground, all installed apps have a shortcut on the canvas.
+Moving one far away or attaching it to the frame doesn't remove the app from
+that collection. Only
 uninstalling the app removes its shortcut; uninstalling remains outside the
 playground until an experiment needs it. If something is distracting, moving
 it out of the current view is a valid way to make room.
+
+The agreed widget model keeps installed apps in the app catalog, search,
+launcher, and favorites, with only actual files and explicitly placed shortcuts
+on the desk. That distinction is documented for a future implementation; the
+current shortcut experiment described here is still in use.
 
 Favorites are another route to an app, so adding one keeps its canvas shortcut
 in place. Drag a shortcut onto the app launcher to add it to favorites. The
